@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kokand Hotel — Online Booking</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'Plus Jakarta Sans', sans-serif; box-sizing: border-box; }
+    body {
+      background: radial-gradient(circle at 15% 20%, #154c17 0%, #0d330e 55%, #071e08 100%);
+      color: #f8faf8;
+      min-height: 100vh;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    .glass {
+      background: rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.055);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      transition: all 0.25s ease;
+    }
+    .glass-card:hover {
+      background: rgba(255, 255, 255, 0.095);
+      border-color: rgba(167, 243, 208, 0.35);
+      transform: translateY(-2px);
+    }
+    .input-glass {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+      outline: none;
+      transition: all 0.2s;
+    }
+    .input-glass:focus {
+      border-color: #6ee7b7;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .input-glass option { background: #0d330e; color: #fff; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 99px; }
+  </style>
+</head>
+<body class="pb-28">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-5 right-5 z-50 hidden px-5 py-3.5 rounded-2xl glass text-sm font-semibold text-emerald-100 shadow-2xl transition-all"></div>
+
+  <!-- Top Controls (No Logo) -->
+  <header class="max-w-6xl mx-auto px-4 pt-5 pb-3 flex items-center justify-between gap-3">
+    <button onclick="toggleSidebar()" class="glass px-4 py-2.5 rounded-2xl flex items-center gap-2 text-sm font-semibold hover:bg-white/10 transition">
+      <svg class="w-5 h-5 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+      <span id="lbl-menu">Menyu</span>
+    </button>
+
+    <div class="flex items-center gap-2.5">
+      <!-- Language Switcher -->
+      <div class="glass rounded-2xl p-1 flex text-xs font-bold">
+        <button onclick="setLang('uz')" id="lang-uz" class="px-2.5 py-1.5 rounded-xl bg-emerald-500 text-slate-950 transition">UZ</button>
+        <button onclick="setLang('ru')" id="lang-ru" class="px-2.5 py-1.5 rounded-xl text-white/75 hover:text-white transition">RU</button>
+        <button onclick="setLang('en')" id="lang-en" class="px-2.5 py-1.5 rounded-xl text-white/75 hover:text-white transition">EN</button>
+      </div>
+
+      <!-- Auth Status Button -->
+      <button id="header-auth-btn" onclick="openAuthModal('login')" class="glass px-4 py-2.5 rounded-2xl text-sm font-semibold text-emerald-200 hover:bg-white/10 transition">
+        Kirish
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Sidebar Drawer -->
+  <div id="sidebar-overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden"></div>
+  <aside id="sidebar" class="fixed top-0 left-0 h-full w-72 glass z-50 transform -translate-x-full transition-transform duration-300 p-6 flex flex-col justify-between">
+    <div>
+      <div class="flex items-center justify-between mb-8">
+        <span class="text-lg font-extrabold tracking-wide text-emerald-200">KOKAND HOTEL</span>
+        <button onclick="toggleSidebar()" class="p-2 rounded-xl hover:bg-white/10 text-white/70">✕</button>
+      </div>
+      <div id="sidebar-user-box" class="glass-card rounded-2xl p-4 mb-6 hidden">
+        <p id="sb-user-name" class="font-bold text-white text-sm"></p>
+        <p id="sb-user-email" class="text-xs text-emerald-300/80 truncate mt-0.5"></p>
+      </div>
+      <nav class="space-y-2 text-sm font-semibold">
+        <button onclick="switchTab('rooms'); toggleSidebar()" class="w-full text-left px-4 py-3 rounded-xl hover:bg-white/10 flex items-center gap-3">🏨 <span data-i18n="nav_rooms">Xonalar</span></button>
+        <button onclick="switchTab('bookings'); toggleSidebar()" class="w-full text-left px-4 py-3 rounded-xl hover:bg-white/10 flex items-center gap-3">📅 <span data-i18n="nav_bookings">Mening bronlarim</span></button>
+        <button onclick="switchTab('profile'); toggleSidebar()" class="w-full text-left px-4 py-3 rounded-xl hover:bg-white/10 flex items-center gap-3">👤 <span data-i18n="nav_profile">Profil</span></button>
+        <button id="sb-admin-btn" onclick="switchTab('admin'); toggleSidebar()" class="w-full text-left px-4 py-3 rounded-xl hover:bg-white/10 flex items-center gap-3 text-amber-300 hidden">🛡️ <span>Admin Panel</span></button>
+      </nav>
+    </div>
+    <button id="sb-logout-btn" onclick="logoutUser()" class="w-full py-3 rounded-xl bg-red-500/20 border border-red-400/30 text-red-200 text-sm font-bold hover:bg-red-500/30 hidden">
+      Chiqish
+    </button>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="max-w-6xl mx-auto px-4 mt-4">
+    <!-- Hero Banner -->
+    <section class="glass rounded-3xl p-6 md:p-8 mb-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div>
+        <span class="inline-block px-3 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold mb-3">24/7 ONLINE BRON</span>
+        <h1 id="hero-title" class="text-2xl md:text-4xl font-extrabold text-white leading-tight">Kokand Hotel — Qulay va Tezkor Xona Band Qilish</h1>
+        <p id="hero-sub" class="text-sm md:text-base text-white/75 mt-2 max-w-xl">1-qavat ($3/soat), 2-qavat ($5/soat) va 3-qavat ($7/soat) zamonaviy xonalarni bir necha soniyada onlayn bron qiling.</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4 w-full md:w-auto min-w-[240px]">
+        <div class="text-xs text-emerald-300 font-semibold mb-1" id="lbl-live-status">● Bulutli baza ulangan</div>
+        <div class="text-2xl font-extrabold text-white" id="available-counter">12 / 12</div>
+        <div class="text-xs text-white/65" id="lbl-open-rooms">Ochiq xonalar soni</div>
+      </div>
+    </section>
+
+    <!-- TAB 1: ROOMS -->
+    <section id="tab-rooms">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div class="flex gap-2">
+          <button onclick="filterFloor('all')" class="floor-btn glass px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950" data-floor="all">Barchasi</button>
+          <button onclick="filterFloor(1)" class="floor-btn glass px-4 py-2 rounded-xl text-xs font-bold text-white/80" data-floor="1">1-qavat ($3)</button>
+          <button onclick="filterFloor(2)" class="floor-btn glass px-4 py-2 rounded-xl text-xs font-bold text-white/80" data-floor="2">2-qavat ($5)</button>
+          <button onclick="filterFloor(3)" class="floor-btn glass px-4 py-2 rounded-xl text-xs font-bold text-white/80" data-floor="3">3-qavat ($7)</button>
+        </div>
+      </div>
+      <div id="rooms-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- TAB 2: MY BOOKINGS -->
+    <section id="tab-bookings" class="hidden">
+      <h2 class="text-xl font-extrabold mb-4" data-i18n="nav_bookings">Mening bronlarim</h2>
+      <div id="my-bookings-list" class="space-y-3"></div>
+    </section>
+
+    <!-- TAB 3: PROFILE -->
+    <section id="tab-profile" class="hidden">
+      <div class="glass rounded-3xl p-6 max-w-lg mx-auto">
+        <h2 class="text-xl font-extrabold mb-4" data-i18n="nav_profile">Shaxsiy profil</h2>
+        <div id="profile-content" class="space-y-3 text-sm"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ADMIN PANEL -->
+    <section id="tab-admin" class="hidden space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="glass rounded-2xl p-5">
+          <p class="text-xs text-white/65">Jami bronlar</p>
+          <p id="adm-total-bookings" class="text-2xl font-extrabold text-white mt-1">0</p>
+        </div>
+        <div class="glass rounded-2xl p-5">
+          <p class="text-xs text-white/65">Umumiy tushum</p>
+          <p id="adm-total-revenue" class="text-2xl font-extrabold text-emerald-300 mt-1">$0</p>
+        </div>
+        <div class="glass rounded-2xl p-5">
+          <p class="text-xs text-white/65">Ro‘yxatdan o‘tgan mijozlar</p>
+          <p id="adm-total-users" class="text-2xl font-extrabold text-white mt-1">0</p>
+        </div>
+      </div>
+
+      <div class="glass rounded-3xl p-6">
+        <h3 class="text-lg font-extrabold mb-4">Xonalarni boshqarish (Narx va Holat)</h3>
+        <div id="adm-rooms-list" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3"></div>
+      </div>
+
+      <div class="glass rounded-3xl p-6 overflow-x-auto">
+        <h3 class="text-lg font-extrabold mb-4">Barcha bronlar ro‘yxati</h3>
+        <table class="w-full text-left text-xs">
+          <thead>
+            <tr class="border-b border-white/15 text-emerald-300">
+              <th class="py-2.5 px-2">Xona</th>
+              <th class="py-2.5 px-2">Mijoz</th>
+              <th class="py-2.5 px-2">Telefon</th>
+              <th class="py-2.5 px-2">Kirish</th>
+              <th class="py-2.5 px-2">Soat</th>
+              <th class="py-2.5 px-2">Summa</th>
+              <th class="py-2.5 px-2">Amal</th>
+            </tr>
+          </thead>
+          <tbody id="adm-bookings-table"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating Bottom Navigation -->
+  <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 glass rounded-full px-3 py-2 flex items-center gap-1.5 shadow-2xl">
+    <button onclick="switchTab('rooms')" id="bnav-rooms" class="bnav-btn px-4 py-2 rounded-full text-xs font-bold bg-emerald-500 text-slate-950 transition">🏨 Xonalar</button>
+    <button onclick="switchTab('bookings')" id="bnav-bookings" class="bnav-btn px-4 py-2 rounded-full text-xs font-bold text-white/80 hover:text-white transition">📅 Bronlar</button>
+    <button onclick="switchTab('profile')" id="bnav-profile" class="bnav-btn px-4 py-2 rounded-full text-xs font-bold text-white/80 hover:text-white transition">👤 Profil</button>
+    <button onclick="switchTab('admin')" id="bnav-admin" class="bnav-btn px-4 py-2 rounded-full text-xs font-bold text-amber-300 hidden">🛡️ Admin</button>
+  </nav>
+
+  <!-- Booking Modal -->
+  <div id="booking-modal" class="fixed inset-0 bg-black/70 backdrop-blur-md z-50 hidden items-center justify-center p-4">
+    <div class="glass rounded-3xl p-6 w-full max-w-md relative">
+      <button onclick="closeBookingModal()" class="absolute top-5 right-5 text-white/70 hover:text-white">✕</button>
+      <h3 id="bm-title" class="text-xl font-extrabold text-white mb-1">Xona #101 ni bron qilish</h3>
+      <p id="bm-sub" class="text-xs text-emerald-300 mb-5">1-qavat • Sig‘imi: 2 kishi • $3/soat</p>
+
+      <div class="space-y-4 text-sm">
+        <div>
+          <label class="block text-xs text-white/75 mb-1">Kirish sanasi va vaqti</label>
+          <input type="datetime-local" id="bm-checkin" onchange="recalcBooking()" class="input-glass w-full px-4 py-3 rounded-2xl" />
+        </div>
+        <div>
+          <label class="block text-xs text-white/75 mb-1">Necha soatga (1–72 soat)</label>
+          <input type="number" id="bm-hours" value="3" min="1" max="72" oninput="recalcBooking()" class="input-glass w-full px-4 py-3 rounded-2xl" />
+        </div>
+        <div>
+          <label class="block text-xs text-white/75 mb-1">Aloqa telefoni</label>
+          <div class="flex gap-2">
+            <select id="bm-country" onchange="updatePhoneMask('bm')" class="input-glass px-3 py-3 rounded-2xl text-xs font-bold">
+              <option value="UZ">🇺🇿 +998</option>
+              <option value="KZ">🇰🇿 +7 (KZ)</option>
+              <option value="RU">🇷🇺 +7 (RU)</option>
+            </select>
+            <input type="tel" id="bm-phone" placeholder="90 123 45 67" oninput="formatPhoneInput(this, 'bm-country')" class="input-glass w-full px-4 py-3 rounded-2xl" />
+          </div>
+        </div>
+        <div class="glass-card rounded-2xl p-4 flex items-center justify-between">
+          <span class="text-xs text-white/75">Jami to‘lov:</span>
+          <span id="bm-total" class="text-xl font-extrabold text-emerald-300">$9</span>
+        </div>
+        <button onclick="submitBooking()" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold transition">
+          Bronni tasdiqlash
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth Modal (Login / Register / Google OAuth) -->
+  <div id="auth-modal" class="fixed inset-0 bg-black/75 backdrop-blur-md z-50 hidden items-center justify-center p-4">
+    <div class="glass rounded-3xl p-6 w-full max-w-md relative">
+      <button onclick="closeAuthModal()" class="absolute top-5 right-5 text-white/70 hover:text-white">✕</button>
+      <h3 id="auth-title" class="text-xl font-extrabold text-white mb-1">Tizimga kirish</h3>
+      <p class="text-xs text-white/70 mb-5">Kokand Hotel bulutli xizmatidan foydalaning</p>
+
+      <!-- Real Google OAuth Button -->
+      <button onclick="signInWithGoogle()" class="w-full py-3 px-4 rounded-2xl bg-white text-slate-900 font-bold text-sm flex items-center justify-center gap-3 hover:bg-slate-100 transition mb-4 shadow-lg">
+        <svg class="w-5 h-5" viewBox="0 0 24 24">
+          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+          <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+        </svg>
+        <span>Google bilan kirish</span>
+      </button>
+
+      <div class="flex items-center gap-3 my-4 text-xs text-white/40">
+        <div class="h-px bg-white/15 flex-1"></div>
+        <span>yoki Email orqali</span>
+        <div class="h-px bg-white/15 flex-1"></div>
+      </div>
+
+      <div id="auth-name-wrap" class="mb-3 hidden">
+        <label class="block text-xs text-white/75 mb-1">Ism familiyangiz</label>
+        <input type="text" id="auth-name" placeholder="Sanjarbek" class="input-glass w-full px-4 py-3 rounded-2xl text-sm" />
+      </div>
+
+      <div class="mb-3">
+        <label class="block text-xs text-white/75 mb-1">Gmail manzilingiz</label>
+        <input type="email" id="auth-email" onblur="autoAppendGmail(this)" placeholder="username@gmail.com" class="input-glass w-full px-4 py-3 rounded-2xl text-sm" />
+      </div>
+
+      <div id="auth-phone-wrap" class="mb-3 hidden">
+        <label class="block text-xs text-white/75 mb-1">Telefon raqam</label>
+        <div class="flex gap-2">
+          <select id="auth-country" onchange="updatePhoneMask('auth')" class="input-glass px-3 py-3 rounded-2xl text-xs font-bold">
+            <option value="UZ">🇺🇿 +998</option>
+            <option value="KZ">🇰🇿 +7 (KZ)</option>
+            <option value="RU">🇷🇺 +7 (RU)</option>
+          </select>
+          <input type="tel" id="auth-phone" placeholder="90 123 45 67" oninput="formatPhoneInput(this, 'auth-country')" class="input-glass w-full px-4 py-3 rounded-2xl text-sm" />
+        </div>
+      </div>
+
+      <div class="mb-4">
+        <label class="block text-xs text-white/75 mb-1">Parol</label>
+        <input type="password" id="auth-pass" placeholder="••••••••" class="input-glass w-full px-4 py-3 rounded-2xl text-sm" />
+      </div>
+
+      <button onclick="handleEmailAuth()" id="auth-submit-btn" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition">
+        Kirish
+      </button>
+
+      <p class="text-center text-xs text-white/70 mt-4">
+        <span id="auth-switch-text">Akkauntingiz yo‘qmi?</span>
+        <button onclick="toggleAuthMode()" id="auth-switch-btn" class="text-emerald-300 font-bold underline ml-1">Ro‘yxatdan o‘tish</button>
+      </p>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // SUPABASE CLOUD CONFIGURATION
+    // ==========================================
+    const SUPABASE_URL = 'https://xbjdjpmpzegifkfegxtw.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_uQCDKLebmqB92oNuBZHm2g_lKsKAsxs';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const ADMIN_EMAIL = 'sanjarbekmashrapov12072006@gmail.com';
+    let currentUser = JSON.parse(localStorage.getItem('kh_user') || 'null');
+    let rooms = [];
+    let bookings = [];
+    let activeFloor = 'all';
+    let selectedRoom = null;
+    let authMode = 'login';
+    let currentLang = 'uz';
+
+    // ==========================================
+    // INITIALIZE & GOOGLE OAUTH SESSION LISTENER
+    // ==========================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      // Check if returned from Google OAuth redirect
+      const { data: { session } } = await sb.auth.getSession();
+      if (session && session.user) {
+        await syncGoogleUserToDB(session.user);
+      }
+
+      sb.auth.onAuthStateChange(async (event, session) => {
+        if (event === 'SIGNED_IN' && session && session.user) {
+          await syncGoogleUserToDB(session.user);
+        }
+      });
+
+      updateAuthUI();
+      await loadRooms();
+      await loadBookings();
+    });
+
+    async function syncGoogleUserToDB(gUser) {
+      const email = gUser.email.toLowerCase();
+      const fullName = gUser.user_metadata?.full_name || email.split('@')[0];
+      const isAdmin = email === ADMIN_EMAIL;
+
+      const { data: existing } = await sb.from('users').select('*').eq('email', email).maybeSingle();
+      if (!existing) {
+        await sb.from('users').insert([{
+          name: fullName,
+          email: email,
+          password: 'GOOGLE_OAUTH_USER',
+          country: 'UZ',
+          phone: '',
+          is_admin: isAdmin
+        }]);
+      }
+
+      currentUser = {
+        name: existing?.name || fullName,
+        email: email,
+        phone: existing?.phone || '',
+        country: existing?.country || 'UZ',
+        is_admin: existing?.is_admin || isAdmin
+      };
+      localStorage.setItem('kh_user', JSON.stringify(currentUser));
+      updateAuthUI();
+      await loadBookings();
+    }
+
+    async function signInWithGoogle() {
+      showToast('Google hisob oynasiga yo‘naltirilmoqda...');
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin + window.location.pathname
+        }
+      });
+      if (error) showToast('Google OAuth xatosi: ' + error.message);
+    }
+
+    // ==========================================
+    // EMAIL AUTH (LOGIN / REGISTER)
+    // ==========================================
+    function openAuthModal(mode = 'login') {
+      authMode = mode;
+      renderAuthModal();
+      document.getElementById('auth-modal').classList.remove('hidden');
+      document.getElementById('auth-modal').classList.add('flex');
+    }
+    function closeAuthModal() {
+      document.getElementById('auth-modal').classList.add('hidden');
+      document.getElementById('auth-modal').classList.remove('flex');
+    }
+    function toggleAuthMode() {
+      authMode = authMode === 'login' ? 'register' : 'login';
+      renderAuthModal();
+    }
+    function renderAuthModal() {
+      const isReg = authMode === 'register';
+      document.getElementById('auth-title').textContent = isReg ? 'Ro‘yxatdan o‘tish' : 'Tizimga kirish';
+      document.getElementById('auth-submit-btn').textContent = isReg ? 'Hisob yaratish' : 'Kirish';
+      document.getElementById('auth-name-wrap').classList.toggle('hidden', !isReg);
+      document.getElementById('auth-phone-wrap').classList.toggle('hidden', !isReg);
+      document.getElementById('auth-switch-text').textContent = isReg ? 'Akkauntingiz bormi?' : 'Akkauntingiz yo‘qmi?';
+      document.getElementById('auth-switch-btn').textContent = isReg ? 'Kirish' : 'Ro‘yxatdan o‘tish';
+    }
+
+    async function handleEmailAuth() {
+      const email = document.getElementById('auth-email').value.trim().toLowerCase();
+      const pass = document.getElementById('auth-pass').value.trim();
+      if (!email || !pass) return showToast('Email va parolni kiriting!');
+
+      if (authMode === 'register') {
+        const name = document.getElementById('auth-name').value.trim() || email.split('@')[0];
+        const country = document.getElementById('auth-country').value;
+        const phone = document.getElementById('auth-phone').value.trim();
+        const isAdmin = email === ADMIN_EMAIL;
+
+        const { data, error } = await sb.from('users').insert([{
+          name, email, password: pass, country, phone, is_admin: isAdmin
+        }]).select().single();
+
+        if (error) return showToast('Xato: ' + error.message);
+        currentUser = data;
+        localStorage.setItem('kh_user', JSON.stringify(currentUser));
+        closeAuthModal();
+        updateAuthUI();
+        showToast('Muvaffaqiyatli ro‘yxatdan o‘tdingiz!');
+      } else {
+        const { data, error } = await sb.from('users').select('*').eq('email', email).eq('password', pass).maybeSingle();
+        if (error || !data) return showToast('Email yoki parol noto‘g‘ri!');
+        currentUser = data;
+        localStorage.setItem('kh_user', JSON.stringify(currentUser));
+        closeAuthModal();
+        updateAuthUI();
+        await loadBookings();
+        showToast('Xush kelibsiz, ' + currentUser.name + '!');
+      }
+    }
+
+    async function logoutUser() {
+      await sb.auth.signOut();
+      currentUser = null;
+      localStorage.removeItem('kh_user');
+      updateAuthUI();
+      switchTab('rooms');
+      showToast('Tizimdan chiqdingiz');
+    }
+
+    function updateAuthUI() {
+      const btn = document.getElementById('header-auth-btn');
+      const sbUser = document.getElementById('sidebar-user-box');
+      const sbLogout = document.getElementById('sb-logout-btn');
+      const isAdmin = currentUser && (currentUser.is_admin || currentUser.email === ADMIN_EMAIL);
+
+      document.getElementById('sb-admin-btn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('bnav-admin').classList.toggle('hidden', !isAdmin);
+
+      if (currentUser) {
+        btn.textContent = '👤 ' + currentUser.name;
+        btn.onclick = () => switchTab('profile');
+        sbUser.classList.remove('hidden');
+        sbLogout.classList.remove('hidden');
+        document.getElementById('sb-user-name').textContent = currentUser.name;
+        document.getElementById('sb-user-email').textContent = currentUser.email;
+        document.getElementById('profile-content').innerHTML = `
+          <div class="p-3 rounded-2xl bg-white/5 flex justify-between"><span class="text-white/65">Ism:</span><b>${currentUser.name}</b></div>
+          <div class="p-3 rounded-2xl bg-white/5 flex justify-between"><span class="text-white/65">Email:</span><b>${currentUser.email}</b></div>
+          <div class="p-3 rounded-2xl bg-white/5 flex justify-between"><span class="text-white/65">Telefon:</span><b>${currentUser.phone || 'Kiritilmagan'}</b></div>
+          <div class="p-3 rounded-2xl bg-white/5 flex justify-between"><span class="text-white/65">Maqom:</span><b class="text-emerald-300">${isAdmin ? 'Administrator' : 'Mijoz'}</b></div>
+        `;
+      } else {
+        btn.textContent = 'Kirish';
+        btn.onclick = () => openAuthModal('login');
+        sbUser.classList.add('hidden');
+        sbLogout.classList.add('hidden');
+        document.getElementById('profile-content').innerHTML = `
+          <p class="text-white/75 mb-3">Profil va bronlarni ko‘rish uchun tizimga kiring.</p>
+          <button onclick="openAuthModal('login')" class="w-full py-3 rounded-2xl bg-emerald-500 text-slate-950 font-bold">Kirish / Google OAuth</button>
+        `;
+      }
+    }
+
+    // ==========================================
+    // LOAD ROOMS & BOOKINGS FROM SUPABASE
+    // ==========================================
+    async function loadRooms() {
+      const { data, error } = await sb.from('rooms').select('*').order('id');
+      if (!error && data) {
+        rooms = data;
+        const openCount = rooms.filter(r => r.is_open).length;
+        document.getElementById('available-counter').textContent = `${openCount} / ${rooms.length}`;
+        renderRooms();
+        renderAdminRooms();
+      }
+    }
+
+    function filterFloor(f) {
+      activeFloor = f;
+      document.querySelectorAll('.floor-btn').forEach(b => {
+        const active = String(b.dataset.floor) === String(f);
+        b.classList.toggle('bg-emerald-500', active);
+        b.classList.toggle('text-slate-950', active);
+        b.classList.toggle('text-white/80', !active);
+      });
+      renderRooms();
+    }
+
+    function renderRooms() {
+      const grid = document.getElementById('rooms-grid');
+      const filtered = activeFloor === 'all' ? rooms : rooms.filter(r => r.floor === Number(activeFloor));
+      grid.innerHTML = filtered.map(r => `
+        <div class="glass-card rounded-3xl p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <span class="px-3 py-1 rounded-xl bg-white/10 text-xs font-extrabold text-emerald-200">${r.floor}-qavat</span>
+              <span class="px-3 py-1 rounded-full text-xs font-bold ${r.is_open ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-300'}">
+                ${r.is_open ? '● Ochiq' : '● Yopiq'}
+              </span>
+            </div>
+            <h3 class="text-2xl font-extrabold text-white">Xona #${r.id}</h3>
+            <p class="text-xs text-white/70 mt-1">Sig‘imi: ${r.capacity} kishi • Wi-Fi • Konditsioner • Smart TV</p>
+          </div>
+          <div class="mt-5 pt-4 border-t border-white/10 flex items-center justify-between">
+            <div>
+              <span class="text-xl font-extrabold text-emerald-300">$${r.hourly_rate}</span>
+              <span class="text-xs text-white/60">/soat</span>
+            </div>
+            <button ${!r.is_open ? 'disabled' : ''} onclick="openBookingModal('${r.id}')"
+              class="px-5 py-2.5 rounded-2xl text-xs font-extrabold transition ${r.is_open ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-white/10 text-white/40 cursor-not-allowed'}">
+              ${r.is_open ? 'Bron qilish' : 'Band / Yopiq'}
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ==========================================
+    // BOOKING FLOW
+    // ==========================================
+    function openBookingModal(roomId) {
+      if (!currentUser) {
+        showToast('Avval tizimga kiring yoki Google orqali kiring');
+        return openAuthModal('login');
+      }
+      selectedRoom = rooms.find(r => r.id === roomId);
+      if (!selectedRoom) return;
+
+      document.getElementById('bm-title').textContent = `Xona #${selectedRoom.id} ni bron qilish`;
+      document.getElementById('bm-sub').textContent = `${selectedRoom.floor}-qavat • Sig‘imi: ${selectedRoom.capacity} kishi • $${selectedRoom.hourly_rate}/soat`;
+
+      const now = new Date(Date.now() + 30 * 60000);
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      document.getElementById('bm-checkin').value = now.toISOString().slice(0, 16);
+      if (currentUser.phone) document.getElementById('bm-phone').value = currentUser.phone;
+
+      recalcBooking();
+      document.getElementById('booking-modal').classList.remove('hidden');
+      document.getElementById('booking-modal').classList.add('flex');
+    }
+
+    function closeBookingModal() {
+      document.getElementById('booking-modal').classList.add('hidden');
+      document.getElementById('booking-modal').classList.remove('flex');
+    }
+
+    function recalcBooking() {
+      if (!selectedRoom) return;
+      const hrs = Math.max(1, Math.min(72, Number(document.getElementById('bm-hours').value || 1)));
+      document.getElementById('bm-total').textContent = `$${hrs * selectedRoom.hourly_rate}`;
+    }
+
+    async function submitBooking() {
+      if (!selectedRoom || !currentUser) return;
+      const checkInVal = document.getElementById('bm-checkin').value;
+      const hours = Number(document.getElementById('bm-hours').value || 1);
+      const country = document.getElementById('bm-country').value;
+      const phoneRaw = document.getElementById('bm-phone').value.trim();
+      const prefix = country === 'UZ' ? '+998 ' : '+7 ';
+
+      if (!checkInVal || !phoneRaw) return showToast('Sana va telefon raqamni kiriting!');
+
+      const checkIn = new Date(checkInVal);
+      const checkOut = new Date(checkIn.getTime() + hours * 3600000);
+      const totalPrice = hours * selectedRoom.hourly_rate;
+
+      // Double-booking conflict check in Supabase
+      const { data: conflicts } = await sb.from('bookings')
+        .select('*')
+        .eq('room_id', selectedRoom.id)
+        .eq('status', 'active')
+        .lt('check_in', checkOut.toISOString())
+        .gt('check_out', checkIn.toISOString());
+
+      if (conflicts && conflicts.length > 0) {
+        return showToast('Ushbu vaqt oralig‘ida bu xona allaqachon band qilingan!');
+      }
+
+      const bookingId = 'BK-' + Date.now().toString().slice(-6);
+      const { error } = await sb.from('bookings').insert([{
+        id: bookingId,
+        user_email: currentUser.email,
+        user_name: currentUser.name,
+        user_phone: prefix + phoneRaw,
+        room_id: selectedRoom.id,
+        check_in: checkIn.toISOString(),
+        check_out: checkOut.toISOString(),
+        hours: hours,
+        total_price: totalPrice,
+        status: 'active'
+      }]);
+
+      if (error) return showToast('Xato: ' + error.message);
+
+      closeBookingModal();
+      showToast(`Xona #${selectedRoom.id} muvaffaqiyatli bron qilindi!`);
+      await loadBookings();
+      switchTab('bookings');
+    }
+
+    async function loadBookings() {
+      const { data, error } = await sb.from('bookings').select('*').order('created_at', { ascending: false });
+      if (!error && data) {
+        bookings = data;
+        renderMyBookings();
+        renderAdminDashboard();
+      }
+    }
+
+    function renderMyBookings() {
+      const list = document.getElementById('my-bookings-list');
+      if (!currentUser) {
+        list.innerHTML = `<div class="glass rounded-2xl p-6 text-sm text-white/75">Bronlarni ko‘rish uchun tizimga kiring.</div>`;
+        return;
+      }
+      const mine = bookings.filter(b => b.user_email === currentUser.email);
+      if (mine.length === 0) {
+        list.innerHTML = `<div class="glass rounded-2xl p-6 text-sm text-white/75">Sizda hozircha faol bronlar yo‘q.</div>`;
+        return;
+      }
+      list.innerHTML = mine.map(b => `
+        <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <span class="text-xs font-bold text-emerald-300">${b.id} • Xona #${b.room_id}</span>
+            <p class="text-sm font-bold text-white mt-0.5">${new Date(b.check_in).toLocaleString()} (${b.hours} soat)</p>
+            <p class="text-xs text-white/65">Tel: ${b.user_phone}</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-lg font-extrabold text-emerald-300">$${b.total_price}</span>
+            ${b.status === 'active'
+              ? `<button onclick="cancelBooking('${b.id}')" class="px-3 py-1.5 rounded-xl bg-red-500/20 text-red-200 text-xs font-bold hover:bg-red-500/30">Bekor qilish</button>`
+              : `<span class="text-xs text-white/50">Bekor qilingan</span>`}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function cancelBooking(id) {
+      await sb.from('bookings').update({ status: 'cancelled' }).eq('id', id);
+      showToast('Bron bekor qilindi');
+      await loadBookings();
+    }
+
+    // ==========================================
+    // ADMIN PANEL FUNCTIONS
+    // ==========================================
+    async function renderAdminDashboard() {
+      const activeBookings = bookings.filter(b => b.status === 'active');
+      const revenue = activeBookings.reduce((s, b) => s + Number(b.total_price || 0), 0);
+      document.getElementById('adm-total-bookings').textContent = activeBookings.length;
+      document.getElementById('adm-total-revenue').textContent = `$${revenue}`;
+
+      const { count } = await sb.from('users').select('*', { count: 'exact', head: true });
+      document.getElementById('adm-total-users').textContent = count || 0;
+
+      document.getElementById('adm-bookings-table').innerHTML = bookings.map(b => `
+        <tr class="border-b border-white/10">
+          <td class="py-2.5 px-2 font-bold">#${b.room_id}</td>
+          <td class="py-2.5 px-2">${b.user_name}</td>
+          <td class="py-2.5 px-2">${b.user_phone || '-'}</td>
+          <td class="py-2.5 px-2">${new Date(b.check_in).toLocaleString()}</td>
+          <td class="py-2.5 px-2">${b.hours}s</td>
+          <td class="py-2.5 px-2 text-emerald-300 font-bold">$${b.total_price}</td>
+          <td class="py-2.5 px-2">
+            ${b.status === 'active'
+              ? `<button onclick="cancelBooking('${b.id}')" class="text-red-300 underline">Yopish</button>`
+              : `<span class="text-white/40">Yopilgan</span>`}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderAdminRooms() {
+      document.getElementById('adm-rooms-list').innerHTML = rooms.map(r => `
+        <div class="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-bold text-sm">Xona #${r.id} (${r.floor}-qavat)</div>
+            <div class="text-xs text-emerald-300">$${r.hourly_rate}/soat</div>
+          </div>
+          <button onclick="toggleRoomOpen('${r.id}', ${!r.is_open})"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold ${r.is_open ? 'bg-emerald-500 text-slate-950' : 'bg-red-500/30 text-red-200'}">
+            ${r.is_open ? 'Ochiq' : 'Yopiq'}
+          </button>
+        </div>
+      `).join('');
+    }
+
+    async function toggleRoomOpen(roomId, newState) {
+      await sb.from('rooms').update({ is_open: newState }).eq('id', roomId);
+      showToast(`Xona #${roomId} holati yangilandi`);
+      await loadRooms();
+    }
+
+    // ==========================================
+    // HELPERS (NAVIGATION, PHONE MASK, GMAIL, LANG)
+    // ==========================================
+    function switchTab(tab) {
+      ['rooms', 'bookings', 'profile', 'admin'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('bnav-' + t);
+        if (btn) {
+          btn.classList.toggle('bg-emerald-500', t === tab);
+          btn.classList.toggle('text-slate-950', t === tab);
+        }
+      });
+    }
+
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('-translate-x-full');
+      document.getElementById('sidebar-overlay').classList.toggle('hidden');
+    }
+
+    function autoAppendGmail(el) {
+      const val = el.value.trim();
+      if (val && !val.includes('@')) el.value = val + '@gmail.com';
+    }
+
+    function updatePhoneMask(prefix) {
+      const c = document.getElementById(prefix + '-country').value;
+      const inp = document.getElementById(prefix + '-phone');
+      inp.value = '';
+      inp.placeholder = c === 'UZ' ? '90 123 45 67' : '701 234 56 78';
+    }
+
+    function formatPhoneInput(el, countryId) {
+      const c = document.getElementById(countryId).value;
+      let d = el.value.replace(/\D/g, '');
+      if (c === 'UZ') {
+        d = d.slice(0, 9);
+        el.value = d.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4').trim();
+      } else {
+        d = d.slice(0, 10);
+        el.value = d.replace(/(\d{3})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4').trim();
+      }
+    }
+
+    function setLang(l) {
+      currentLang = l;
+      ['uz', 'ru', 'en'].forEach(x => {
+        const b = document.getElementById('lang-' + x);
+        b.classList.toggle('bg-emerald-500', x === l);
+        b.classList.toggle('text-slate-950', x === l);
+        b.classList.toggle('text-white/75', x !== l);
+      });
+      const titles = {
+        uz: 'Kokand Hotel — Qulay va Tezkor Xona Band Qilish',
+        ru: 'Kokand Hotel — Удобное и Быстрое Бронирование Номеров',
+        en: 'Kokand Hotel — Fast & Comfortable Room Booking'
+      };
+      document.getElementById('hero-title').textContent = titles[l];
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window._toastT);
+      window._toastT = setTimeout(() => t.classList.add('hidden'), 3500);
+    }
+  </script>
+</body>
+</html>
+
